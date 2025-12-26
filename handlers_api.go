@@ -100,6 +100,26 @@ func (s *AppServer) publishHandler(c *gin.Context) {
 	respondSuccess(c, result, "发布成功")
 }
 
+// publishScheduledHandler 定时发布图文内容
+func (s *AppServer) publishScheduledHandler(c *gin.Context) {
+	var req PublishRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "INVALID_REQUEST",
+			"请求参数错误", err.Error())
+		return
+	}
+
+	// 执行定时发布（默认当前时间+3天）
+	result, err := s.xiaohongshuService.PublishContentScheduled(c.Request.Context(), &req)
+	if err != nil {
+		respondError(c, http.StatusInternalServerError, "PUBLISH_SCHEDULED_FAILED",
+			"定时发布失败", err.Error())
+		return
+	}
+
+	respondSuccess(c, result, "定时发布已设置")
+}
+
 // publishVideoHandler 发布视频内容
 func (s *AppServer) publishVideoHandler(c *gin.Context) {
 	var req PublishVideoRequest

@@ -2,6 +2,7 @@ package xiaohongshu
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"math/rand"
 	"os"
@@ -71,6 +72,33 @@ func (p *PublishAction) Publish(ctx context.Context, content PublishImageContent
 
 	if err := submitPublish(page, content.Title, content.Content, tags); err != nil {
 		return errors.Wrap(err, "小红书发布失败")
+	}
+
+	return nil
+}
+
+// PublishScheduled 定时发布图文
+func (p *PublishAction) PublishScheduled(ctx context.Context, content PublishImageContent, when time.Time) error {
+	if len(content.ImagePaths) == 0 {
+		return errors.New("图片不能为空")
+	}
+
+	page := p.page.Context(ctx)
+
+	if err := uploadImages(page, content.ImagePaths); err != nil {
+		return errors.Wrap(err, "小红书上传图片失败")
+	}
+
+	tags := content.Tags
+	if len(tags) >= 10 {
+		logrus.Warnf("标签数量超过10，截取前10个标签")
+		tags = tags[:10]
+	}
+
+	logrus.Infof("定时发布内容: title=%s, images=%v, tags=%v, when=%s", content.Title, len(content.ImagePaths), tags, when.Format("2006-01-02 15:04"))
+
+	if err := submitPublishScheduled(page, content.Title, content.Content, tags, when); err != nil {
+		return errors.Wrap(err, "小红书定时发布失败")
 	}
 
 	return nil
@@ -276,6 +304,171 @@ func submitPublish(page *rod.Page, title, content string, tags []string) error {
 	time.Sleep(3 * time.Second)
 
 	return nil
+}
+
+// submitPublishScheduled 定时发布（填写内容后点击定时发布并设置时间）
+func submitPublishScheduled(page *rod.Page, title, content string, tags []string, when time.Time) error {
+	titleElem := page.MustElement("div.d-input input")
+	titleElem.MustInput(title)
+
+	// 检查标题长度
+	time.Sleep(500 * time.Millisecond)
+	if err := checkTitleMaxLength(page); err != nil {
+		return err
+	}
+	slog.Info("检查标题长度：通过")
+
+	time.Sleep(1 * time.Second)
+
+	if contentElem, ok := getContentElement(page); ok {
+		contentElem.MustInput(content)
+		inputTags(contentElem, tags)
+	} else {
+		return errors.New("没有找到内容输入框")
+	}
+
+	time.Sleep(1 * time.Second)
+
+	// 检查正文长度
+	if err := checkContentMaxLength(page); err != nil {
+		return err
+	}
+	slog.Info("检查正文长度：通过")
+
+	// 点击定时发布按钮（而不是立即发布）
+	// 定时发布按钮通常在发布按钮旁边，或者在发布按钮的下拉菜单中
+	// 先尝试点击定时发布选项
+	if err := clickScheduleButton(page); err != nil {
+		return errors.Wrap(err, "点击定时发布按钮失败")
+	}
+
+	time.Sleep(1 * time.Second)
+
+	// 设置定时发布时间
+	if err := setScheduleTime(page, when); err != nil {
+		return errors.Wrap(err, "设置定时发布时间失败")
+	}
+
+	time.Sleep(500 * time.Millisecond)
+
+	// 确认定时发布
+	if err := confirmSchedule(page); err != nil {
+		return errors.Wrap(err, "确认定时发布失败")
+	}
+
+	time.Sleep(3 * time.Second)
+
+	return nil
+}
+
+// clickScheduleButton 点击定时发布按钮
+func clickScheduleButton(page *rod.Page) error {
+	// 尝试查找并点击定时发布按钮
+	// 选择器可能需要根据实际页面调整
+	slog.Info("尝试点击定时发布按钮")
+
+	// 方法1: 查找包含"定时发布"文字的按钮
+	has, _, err := page.Has(`button:has-text("定时发布")`)
+	if err == nil && has {
+		scheduleBtn := page.MustElement(`button:has-text("定时发布")`)
+		scheduleBtn.MustClick()
+		slog.Info("通过方法1点击定时发布按钮成功")
+		return nil
+	}
+
+	// 方法2: 查找定时发布选项（可能在下拉菜单中）
+	has, _, err = page.Has(`div.schedule-option`)
+	if err == nil && has {
+		scheduleOption := page.MustElement(`div.schedule-option`)
+		scheduleOption.MustClick()
+		slog.Info("通过方法2点击定时发布按钮成功")
+		return nil
+	}
+
+	// 方法3: 点击发布按钮旁边的下拉箭头，然后选择定时发布
+	has, _, err = page.Has(`div.schedule-dropdown`)
+	if err == nil && has {
+		dropdown := page.MustElement(`div.schedule-dropdown`)
+		dropdown.MustClick()
+		time.Sleep(500 * time.Millisecond)
+
+		// 点击定时发布选项
+		has, _, err = page.Has(`li:has-text("定时发布")`)
+		if err == nil && has {
+			scheduleItem := page.MustElement(`li:has-text("定时发布")`)
+			scheduleItem.MustClick()
+			slog.Info("通过方法3点击定时发布按钮成功")
+			return nil
+		}
+	}
+
+	return errors.New("未找到定时发布按钮")
+}
+
+// setScheduleTime 设置定时发布时间
+func setScheduleTime(page *rod.Page, when time.Time) error {
+	slog.Info("设置定时发布时间", "time", when.Format("2006-01-02 15:04"))
+
+	// 格式化时间参数
+	dateStr := when.Format("2006-01-02")
+	hour := when.Hour()
+	minute := when.Minute()
+
+	// 尝试设置日期
+	has, _, err := page.Has(`input[type="date"]`)
+	if err == nil && has {
+		dateInput := page.MustElement(`input[type="date"]`)
+		dateInput.MustInput(dateStr)
+		slog.Info("设置日期成功", "date", dateStr)
+		time.Sleep(300 * time.Millisecond)
+	}
+
+	// 尝试设置小时
+	has, _, err = page.Has(`input[name="hour"]`)
+	if err == nil && has {
+		hourInput := page.MustElement(`input[name="hour"]`)
+		hourInput.MustInput(fmt.Sprintf("%02d", hour))
+		slog.Info("设置小时成功", "hour", hour)
+		time.Sleep(300 * time.Millisecond)
+	}
+
+	// 尝试设置分钟
+	has, _, err = page.Has(`input[name="minute"]`)
+	if err == nil && has {
+		minuteInput := page.MustElement(`input[name="minute"]`)
+		minuteInput.MustInput(fmt.Sprintf("%02d", minute))
+		slog.Info("设置分钟成功", "minute", minute)
+		time.Sleep(300 * time.Millisecond)
+	}
+
+	return nil
+}
+
+// confirmSchedule 确认定时发布
+func confirmSchedule(page *rod.Page) error {
+	slog.Info("确认定时发布")
+
+	// 查找并点击确认按钮
+	has, _, err := page.Has(`button:has-text("确认")`)
+	if err == nil && has {
+		confirmBtn := page.MustElement(`button:has-text("确认")`)
+		confirmBtn.MustClick()
+		slog.Info("点击确认按钮成功")
+		time.Sleep(1 * time.Second)
+		return nil
+	}
+
+	// 尝试其他确认按钮选择器
+	has, _, err = page.Has(`button.submit-schedule`)
+	if err == nil && has {
+		submitBtn := page.MustElement(`button.submit-schedule`)
+		submitBtn.MustClick()
+		slog.Info("点击提交按钮成功")
+		time.Sleep(1 * time.Second)
+		return nil
+	}
+
+	return errors.New("未找到确认按钮")
 }
 
 // 检查标题是否超过最大长度

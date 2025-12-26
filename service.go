@@ -203,6 +203,44 @@ func (s *XiaohongshuService) PublishContent(ctx context.Context, req *PublishReq
 	return response, nil
 }
 
+// PublishContentScheduled 定时发布图文（默认当前时间+3天）
+func (s *XiaohongshuService) PublishContentScheduled(ctx context.Context, req *PublishRequest) (*PublishResponse, error) {
+	// 验证标题长度
+	if titleWidth := runewidth.StringWidth(req.Title); titleWidth > 40 {
+		return nil, fmt.Errorf("标题长度超过限制")
+	}
+
+	// 处理图片
+	imagePaths, err := s.processImages(req.Images)
+	if err != nil {
+		return nil, err
+	}
+
+	// 构建发布内容
+	content := xiaohongshu.PublishImageContent{
+		Title:      req.Title,
+		Content:    req.Content,
+		Tags:       req.Tags,
+		ImagePaths: imagePaths,
+	}
+
+	// 默认定时发布时间：当前时间+3天，精确到分钟
+	when := time.Now().Add(72 * time.Hour).Truncate(time.Minute)
+
+	if err := s.publishContentScheduled(ctx, content, when); err != nil {
+		logrus.Errorf("定时发布失败: title=%s %v", content.Title, err)
+		return nil, err
+	}
+
+	return &PublishResponse{
+		Title:   req.Title,
+		Content: req.Content,
+		Images:  len(imagePaths),
+		Status:  "定时发布已设置",
+		PostID:  when.Format("2006-01-02 15:04"),
+	}, nil
+}
+
 // processImages 处理图片列表，支持URL下载和本地路径
 func (s *XiaohongshuService) processImages(images []string) ([]string, error) {
 	processor := downloader.NewImageProcessor()
@@ -224,6 +262,23 @@ func (s *XiaohongshuService) publishContent(ctx context.Context, content xiaohon
 
 	// 执行发布
 	return action.Publish(ctx, content)
+}
+
+// publishContentScheduled 执行定时发布
+func (s *XiaohongshuService) publishContentScheduled(ctx context.Context, content xiaohongshu.PublishImageContent, when time.Time) error {
+	b := newBrowser()
+	defer b.Close()
+
+	page := b.NewPage()
+	defer page.Close()
+
+	action, err := xiaohongshu.NewPublishImageAction(page)
+	if err != nil {
+		return err
+	}
+
+	// 执行定时发布
+	return action.PublishScheduled(ctx, content, when)
 }
 
 // PublishVideo 发布视频（本地文件）
