@@ -27,7 +27,18 @@
       "Bash(tar:*)",
       "mcp__playwright__browser_type",
       "mcp__playwright__browser_close",
-      "Bash(git remote:*)"
+      "Bash(git remote:*)",
+      "Bash(cat:*)",
+      "Bash(wc:*)",
+      "Bash(git add:*)",
+      "Bash(git commit -m \"$\\(cat <<''EOF''\ndocs: 更新项目开发规范和技术架构设计\n\n- 添加完整的开发流程规范\n- 添加新功能开发规范（设计先行、最小改动原则）\n- 添加技术架构和技术栈说明\n- 添加数据模型和 API 端点设计\n- 添加桌面端页面结构规划\n\n🤖 Generated with [Claude Code]\\(https://claude.com/claude-code\\)\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nEOF\n\\)\")",
+      "Bash(git push:*)",
+      "Bash(git checkout:*)",
+      "Bash(set CGO_ENABLED=1:*)",
+      "Bash($env:CGO_ENABLED=1)",
+      "Bash(gcc:*)",
+      "Bash(go env:*)",
+      "Bash(go fmt:*)"
     ],
     "deny": []
   }
