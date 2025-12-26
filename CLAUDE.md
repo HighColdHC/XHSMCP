@@ -60,7 +60,7 @@
 | `feat/database` | SQLite 基础设施 | - |
 | `feat/multi-account` | 多账号管理 | database |
 | `feat/proxy` | 代理/指纹隔离 | multi-account |
-| `feat/scheduler` | 定时任务 | database |
+| `feat/scheduler` | 定时任务（参考现有的发布图文/视频的函数，只是将最后点击的立即发布按钮变成点击定时发布，并选择时间即可） | database |
 | `feat/desktop` | 桌面前端 | multi-account, scheduler |
 
 ---

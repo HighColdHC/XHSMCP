@@ -38,18 +38,53 @@ func setupRoutes(appServer *AppServer) *gin.Engine {
 	// API 路由组
 	api := router.Group("/api/v1")
 	{
+		// 登录相关
 		api.GET("/login/status", appServer.checkLoginStatusHandler)
 		api.GET("/login/qrcode", appServer.getLoginQrcodeHandler)
 		api.DELETE("/login/cookies", appServer.deleteCookiesHandler)
+
+		// 账号管理
+		accounts := api.Group("/accounts")
+		{
+			accounts.POST("", appServer.createAccountHandler)
+			accounts.GET("", appServer.listAccountsHandler)
+			accounts.GET("/stats", appServer.getAccountStatsHandler)
+			accounts.GET("/:id", appServer.getAccountHandler)
+			accounts.PUT("/:id", appServer.updateAccountHandler)
+			accounts.DELETE("/:id", appServer.deleteAccountHandler)
+			accounts.POST("/:id/login", appServer.getAccountLoginQRHandler)
+			accounts.PUT("/:id/proxy", appServer.bindAccountProxyHandler)
+			accounts.DELETE("/:id/proxy", appServer.unbindAccountProxyHandler)
+		}
+
+		// 代理管理
+		proxies := api.Group("/proxies")
+		{
+			proxies.POST("", appServer.createProxyHandler)
+			proxies.GET("", appServer.listProxiesHandler)
+			proxies.GET("/stats", appServer.getProxyStatsHandler)
+			proxies.GET("/:id", appServer.getProxyHandler)
+			proxies.PUT("/:id", appServer.updateProxyHandler)
+			proxies.DELETE("/:id", appServer.deleteProxyHandler)
+		}
+
+		// 指纹管理
+		api.GET("/fingerprint/generate", appServer.generateFingerprintHandler)
+
+		// 发布相关
 		api.POST("/publish", appServer.publishHandler)
 		api.POST("/publish_video", appServer.publishVideoHandler)
+
+		// Feed 相关
 		api.GET("/feeds/list", appServer.listFeedsHandler)
 		api.GET("/feeds/search", appServer.searchFeedsHandler)
 		api.POST("/feeds/search", appServer.searchFeedsHandler)
 		api.POST("/feeds/detail", appServer.getFeedDetailHandler)
-		api.POST("/user/profile", appServer.userProfileHandler)
 		api.POST("/feeds/comment", appServer.postCommentHandler)
 		api.POST("/feeds/comment/reply", appServer.replyCommentHandler)
+
+		// 用户相关
+		api.POST("/user/profile", appServer.userProfileHandler)
 		api.GET("/user/me", appServer.myProfileHandler)
 	}
 
