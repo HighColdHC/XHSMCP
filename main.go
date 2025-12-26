@@ -6,6 +6,8 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/xpzouying/xiaohongshu-mcp/configs"
+	"github.com/xpzouying/xiaohongshu-mcp/internal/account"
+	"github.com/xpzouying/xiaohongshu-mcp/internal/db"
 )
 
 func main() {
@@ -26,11 +28,22 @@ func main() {
 	configs.InitHeadless(headless)
 	configs.SetBinPath(binPath)
 
-	// 初始化服务
+	// 初始化数据库
+	database, err := db.GetDB()
+	if err != nil {
+		logrus.Fatalf("初始化数据库失败: %v", err)
+	}
+	logrus.Info("数据库初始化成功")
+
+	// 初始化账号管理器
+	accountRepo := account.NewRepository(database)
+	accountManager := account.NewManager(accountRepo, "data/accounts")
+
+	// 初始化小红书服务
 	xiaohongshuService := NewXiaohongshuService()
 
 	// 创建并启动应用服务器
-	appServer := NewAppServer(xiaohongshuService)
+	appServer := NewAppServer(xiaohongshuService, accountManager)
 	if err := appServer.Start(port); err != nil {
 		logrus.Fatalf("failed to run server: %v", err)
 	}
